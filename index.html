@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flowmodoro</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --break: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .mode-badge {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-align: center;
+    }
+    .mode-badge.break { color: var(--break); }
+    .timer {
+      font-size: 48px;
+      font-weight: 700;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .subtext {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: -10px;
+    }
+    input[type="text"], input[type="number"] {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+    }
+    input[type="number"] { width: 80px; text-align: right; }
+    .row { display: flex; gap: 8px; }
+    .section-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: -8px;
+    }
+    button {
+      flex: 1;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      color: white;
+      background: var(--accent);
+    }
+    button.secondary { background: #334155; }
+    button.break-btn { background: var(--break); }
+    button.danger { background: var(--danger); }
+    button.small { padding: 6px 10px; font-size: 12px; flex: 0 1 auto; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .settings {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .toast {
+      display: none;
+      background: #1e3a8a;
+      border: 1px solid var(--accent);
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      text-align: center;
+    }
+    .toast.show { display: block; }
+    .history-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .history-header h3 { margin: 0; font-size: 15px; }
+    .summary { font-size: 13px; color: var(--muted); }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .history-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+    .history-meta { display: flex; flex-direction: column; gap: 2px; }
+    .history-task { font-weight: 600; }
+    .history-time { font-size: 11px; color: var(--muted); }
+    .history-right { display: flex; align-items: center; gap: 8px; }
+    .duration-pill {
+      background: #1e3a8a;
+      color: #bfdbfe;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .delete-btn {
+      background: transparent;
+      color: var(--muted);
+      padding: 2px 6px;
+      font-size: 14px;
+      flex: 0 0 auto;
+    }
+    .delete-btn:hover { color: var(--danger); }
+    .empty { text-align: center; font-size: 13px; color: var(--muted); padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Timer Card -->
+    <div class="card">
+      <div id="modeBadge" class="mode-badge">Focus Session</div>
+      <div id="timerDisplay" class="timer">00:00:00</div>
+      <div id="statusSubtext" class="subtext">Count-up focus stopwatch</div>
+
+      <input id="taskInput" type="text" placeholder="What are you working on? (optional)" />
+
+      <div id="toast" class="toast"></div>
+
+      <div class="row">
+        <button id="startPauseBtn">Start</button>
+        <button id="finishBtn" class="secondary" disabled>Save Session</button>
+      </div>
+
+      <div class="section-label">Take a break (saves current focus):</div>
+      <div class="row">
+        <button id="break5Btn" class="break-btn">5m Break</button>
+        <button id="break10Btn" class="break-btn">10m Break</button>
+        <button id="break15Btn" class="break-btn">15m Break</button>
+      </div>
+
+      <div class="row">
+        <button id="trim5Btn" class="secondary small" style="flex:1">-5m</button>
+        <button id="trim15Btn" class="secondary small" style="flex:1">-15m</button>
+        <button id="resetBtn" class="danger small" style="flex:1">Reset</button>
+      </div>
+
+      <div class="settings">
+        <div class="setting-row">
+          <label for="intervalMinInput">Notify every (minutes)</label>
+          <input id="intervalMinInput" type="number" min="1" max="180" value="15" />
+        </div>
+        <div class="setting-row">
+          <label><input id="soundToggle" type="checkbox" checked /> Chime sound</label>
+          <div class="row" style="gap: 6px;">
+            <button id="permBtn" class="secondary small">Enable Alerts</button>
+            <button id="testAlertBtn" class="secondary small">Test</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- History Card -->
+    <div class="card">
+      <div class="history-header">
+        <div>
+          <h3>Session History</h3>
+          <div id="todaySummary" class="summary">Today: 0m</div>
+        </div>
+        <div class="row" style="gap: 6px;">
+          <button id="exportBtn" class="secondary small">Export CSV</button>
+          <button id="clearHistoryBtn" class="danger small">Clear</button>
+        </div>
+      </div>
+      <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "flowmodoro_history_v1";
+
+    let mode = "focus"; // "focus" | "break"
+    let isRunning = false;
+    let startTimestamp = 0;
+    let sessionStartedAt = null;
+    let accumulatedMs = 0;
+    let breakDurationMs = 0;
+    let lastNotifiedBlock = 0;
+    let audioCtx = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    // --- Inline Web Worker (avoids Chrome background tab throttling) ---
+    const workerBlob = new Blob([`
+      let timer = null;
+      self.onmessage = (e) => {
+        if (e.data === "start" && !timer) {
+          timer = setInterval(() => self.postMessage("tick"), 1000);
+        } else if (e.data === "stop") {
+          clearInterval(timer);
+          timer = null;
+        }
+      };
+    `], { type: "application/javascript" });
+
+    const timerWorker = new Worker(URL.createObjectURL(workerBlob));
+    timerWorker.onmessage = () => updateUI();
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) updateUI();
+    });
+
+    // --- Audio & Windows Side Notifications ---
+    function playChime() {
+      if (!$("soundToggle").checked) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        [523.25, 659.25].forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + i * 0.15);
+          gain.gain.setValueAtTime(0.18, now + i * 0.15);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.15 + 0.4);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + i * 0.15);
+          osc.stop(now + i * 0.15 + 0.45);
+        });
+      } catch (_) {}
+    }
+
+    function sendNotification(title, body) {
+      playChime();
+
+      const toast = $("toast");
+      toast.textContent = body;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 5000);
+
+      // Fires native Windows side notification when served on localhost or HTTPS
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(title, { body });
+      }
+    }
+
+    // --- History Storage ---
+    function loadHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveHistory(items) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      renderHistory();
+    }
+
+    function logFocusSession(durationMs) {
+      if (durationMs < 5000) return;
+      const history = loadHistory();
+      const now = new Date();
+      history.unshift({
+        id: Date.now(),
+        task: $("taskInput").value.trim() || "Focus Session",
+        durationMs,
+        startedAt: sessionStartedAt ? new Date(sessionStartedAt).toISOString() : now.toISOString(),
+        endedAt: now.toISOString()
+      });
+      saveHistory(history);
+    }
+
+    function formatTime(ms) {
+      const totalSec = Math.max(0, Math.floor(ms / 1000));
+      const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+      const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+      const s = String(totalSec % 60).padStart(2, "0");
+      return `${h}:${m}:${s}`;
+    }
+
+    function formatShortDuration(ms) {
+      const totalSec = Math.floor(ms / 1000);
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      if (m > 0) return `${m}m ${s}s`;
+      return `${s}s`;
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function renderHistory() {
+      const history = loadHistory();
+      const list = $("historyList");
+
+      const todayStr = new Date().toDateString();
+      const todayMs = history
+        .filter((item) => new Date(item.endedAt).toDateString() === todayStr)
+        .reduce((sum, item) => sum + item.durationMs, 0);
+      $("todaySummary").textContent = `Today: ${formatShortDuration(todayMs)} (${history.length} total)`;
+
+      if (history.length === 0) {
+        list.innerHTML = `<div class="empty">No saved sessions yet.</div>`;
+        return;
+      }
+
+      list.innerHTML = history
+        .map((item) => {
+          const end = new Date(item.endedAt);
+          const dateLabel = end.toLocaleDateString([], { month: "short", day: "numeric" });
+          const timeLabel = end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+          return `
+            <div class="history-item">
+              <div class="history-meta">
+                <span class="history-task">${escapeHtml(item.task)}</span>
+                <span class="history-time">${dateLabel} at ${timeLabel}</span>
+              </div>
+              <div class="history-right">
+                <span class="duration-pill">${formatShortDuration(item.durationMs)}</span>
+                <button class="delete-btn" onclick="deleteSession(${item.id})" title="Delete">✕</button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    window.deleteSession = (id) => {
+      saveHistory(loadHistory().filter((item) => item.id !== id));
+    };
+
+    // --- Timer Logic ---
+    function getElapsedMs() {
+      return accumulatedMs + (isRunning ? Date.now() - startTimestamp : 0);
+    }
+
+    function updateUI() {
+      const elapsed = getElapsedMs();
+
+      if (mode === "focus") {
+        $("modeBadge").textContent = "Focus Session";
+        $("modeBadge").classList.remove("break");
+        $("timerDisplay").textContent = formatTime(elapsed);
+        document.title = isRunning ? `${formatTime(elapsed)} • Focus` : "Flowmodoro";
+        $("statusSubtext").textContent = "Count-up focus stopwatch";
+        $("finishBtn").disabled = elapsed < 5000;
+
+        // Check n-minute interval
+        const intervalMin = Math.max(1, Number($("intervalMinInput").value) || 15);
+        const currentBlock = Math.floor(elapsed / (intervalMin * 60000));
+        if (isRunning && currentBlock > lastNotifiedBlock) {
+          lastNotifiedBlock = currentBlock;
+          const totalMin = currentBlock * intervalMin;
+          sendNotification(
+            "Flowmodoro Check-In",
+            `${totalMin} minutes in. Still focusing?`
+          );
+        }
+      } else {
+        $("modeBadge").textContent = "Break Time";
+        $("modeBadge").classList.add("break");
+        const remaining = Math.max(0, breakDurationMs - elapsed);
+        $("timerDisplay").textContent = formatTime(remaining);
+        document.title = isRunning ? `${formatTime(remaining)} • Break` : "Flowmodoro";
+        $("statusSubtext").textContent = "Step away & recharge";
+        $("finishBtn").disabled = true;
+
+        if (isRunning && remaining <= 0) {
+          stopTimer();
+          sendNotification("Break Over", "Time to jump back into focus.");
+          resetToFocus();
+        }
+      }
+    }
+
+    function startTimer() {
+      if (isRunning) return;
+      if (mode === "focus" && accumulatedMs === 0) {
+        sessionStartedAt = Date.now();
+      }
+      isRunning = true;
+      startTimestamp = Date.now();
+      $("startPauseBtn").textContent = "Pause";
+      timerWorker.postMessage("start");
+      updateUI();
+    }
+
+    function stopTimer() {
+      if (!isRunning) return;
+      accumulatedMs += Date.now() - startTimestamp;
+      isRunning = false;
+      timerWorker.postMessage("stop");
+      $("startPauseBtn").textContent = "Resume";
+      updateUI();
+    }
+
+    function resetToFocus() {
+      stopTimer();
+      mode = "focus";
+      accumulatedMs = 0;
+      sessionStartedAt = null;
+      lastNotifiedBlock = 0;
+      $("startPauseBtn").textContent = "Start";
+      updateUI();
+    }
+
+    function startBreak(minutes) {
+      if (mode === "focus") {
+        logFocusSession(getElapsedMs());
+      }
+      stopTimer();
+      mode = "break";
+      accumulatedMs = 0;
+      breakDurationMs = minutes * 60000;
+      startTimer();
+    }
+
+    function trimMinutes(mins) {
+      if (mode !== "focus") return;
+      const next = Math.max(0, getElapsedMs() - mins * 60000);
+      accumulatedMs = next;
+      if (isRunning) startTimestamp = Date.now();
+      const intervalMin = Math.max(1, Number($("intervalMinInput").value) || 15);
+      lastNotifiedBlock = Math.floor(next / (intervalMin * 60000));
+      updateUI();
+    }
+
+    // --- Event Listeners ---
+    $("startPauseBtn").onclick = () => (isRunning ? stopTimer() : startTimer());
+    $("finishBtn").onclick = () => {
+      logFocusSession(getElapsedMs());
+      resetToFocus();
+    };
+
+    $("break5Btn").onclick = () => startBreak(5);
+    $("break10Btn").onclick = () => startBreak(10);
+    $("break15Btn").onclick = () => startBreak(15);
+
+    $("trim5Btn").onclick = () => trimMinutes(5);
+    $("trim15Btn").onclick = () => trimMinutes(15);
+    $("resetBtn").onclick = resetToFocus;
+
+    $("intervalMinInput").onchange = () => {
+      const intervalMin = Math.max(1, Number($("intervalMinInput").value) || 15);
+      lastNotifiedBlock = Math.floor(getElapsedMs() / (intervalMin * 60000));
+    };
+
+    $("permBtn").onclick = async () => {
+      if (!("Notification" in window)) return;
+      const res = await Notification.requestPermission();
+      $("permBtn").textContent = res === "granted" ? "Alerts On" : "Blocked";
+    };
+
+    $("testAlertBtn").onclick = () => {
+      sendNotification("Flowmodoro Test", "Windows side notifications are working.");
+    };
+
+    $("exportBtn").onclick = () => {
+      const history = loadHistory();
+      if (!history.length) return;
+      const rows = [["Task", "Started At", "Ended At", "Duration (seconds)"]];
+      history.forEach((h) => rows.push([`"${h.task.replace(/"/g, '""')}"`, h.startedAt, h.endedAt, Math.floor(h.durationMs / 1000)]));
+      const blob = new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "flowmodoro-history.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    $("clearHistoryBtn").onclick = () => {
+      if (confirm("Clear all saved session history?")) saveHistory([]);
+    };
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      $("permBtn").textContent = "Alerts On";
+    }
+    renderHistory();
+  </script>
+</body>
+</html>
