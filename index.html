@@ -229,6 +229,7 @@
 
   <script>
     const STORAGE_KEY = "flowmodoro_history_v1";
+    const STATE_KEY = "flowmodoro_state_v1";
 
     let mode = "focus"; // "focus" | "break"
     let isRunning = false;
@@ -261,6 +262,56 @@
       if (!document.hidden) updateUI();
     });
 
+    // Unlock Web Audio on first click anywhere (required by Chrome autoplay policy)
+    document.addEventListener("click", () => {
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+      } catch (_) {}
+    }, { once: true });
+
+    // --- State Persistence (survives reloads & tab discards) ---
+    function saveState() {
+      const state = {
+        mode,
+        isRunning,
+        startTimestamp,
+        sessionStartedAt,
+        accumulatedMs,
+        breakDurationMs,
+        lastNotifiedBlock,
+        task: $("taskInput").value,
+        intervalMin: $("intervalMinInput").value
+      };
+      localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    }
+
+    function restoreAndAutoStart() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STATE_KEY));
+        if (saved) {
+          mode = saved.mode || "focus";
+          isRunning = Boolean(saved.isRunning);
+          startTimestamp = saved.startTimestamp || 0;
+          sessionStartedAt = saved.sessionStartedAt || null;
+          accumulatedMs = saved.accumulatedMs || 0;
+          breakDurationMs = saved.breakDurationMs || 0;
+          lastNotifiedBlock = saved.lastNotifiedBlock || 0;
+
+          if (saved.task) $("taskInput").value = saved.task;
+          if (saved.intervalMin) $("intervalMinInput").value = saved.intervalMin;
+        }
+      } catch (_) {}
+
+      if (isRunning && startTimestamp > 0) {
+        $("startPauseBtn").textContent = "Pause";
+        timerWorker.postMessage("start");
+        updateUI();
+      } else {
+        startTimer();
+      }
+    }
+
     // --- Audio & Windows Side Notifications ---
     function playChime() {
       if (!$("soundToggle").checked) return;
@@ -291,7 +342,6 @@
       toast.classList.add("show");
       setTimeout(() => toast.classList.remove("show"), 5000);
 
-      // Fires native Windows side notification when served on localhost or HTTPS
       if ("Notification" in window && Notification.permission === "granted") {
         new Notification(title, { body });
       }
@@ -408,6 +458,7 @@
         const currentBlock = Math.floor(elapsed / (intervalMin * 60000));
         if (isRunning && currentBlock > lastNotifiedBlock) {
           lastNotifiedBlock = currentBlock;
+          saveState();
           const totalMin = currentBlock * intervalMin;
           sendNotification(
             "Flowmodoro Check-In",
@@ -440,6 +491,7 @@
       startTimestamp = Date.now();
       $("startPauseBtn").textContent = "Pause";
       timerWorker.postMessage("start");
+      saveState();
       updateUI();
     }
 
@@ -449,6 +501,7 @@
       isRunning = false;
       timerWorker.postMessage("stop");
       $("startPauseBtn").textContent = "Resume";
+      saveState();
       updateUI();
     }
 
@@ -459,6 +512,7 @@
       sessionStartedAt = null;
       lastNotifiedBlock = 0;
       $("startPauseBtn").textContent = "Start";
+      saveState();
       updateUI();
     }
 
@@ -480,6 +534,7 @@
       if (isRunning) startTimestamp = Date.now();
       const intervalMin = Math.max(1, Number($("intervalMinInput").value) || 15);
       lastNotifiedBlock = Math.floor(next / (intervalMin * 60000));
+      saveState();
       updateUI();
     }
 
@@ -498,9 +553,12 @@
     $("trim15Btn").onclick = () => trimMinutes(15);
     $("resetBtn").onclick = resetToFocus;
 
+    $("taskInput").oninput = saveState;
+
     $("intervalMinInput").onchange = () => {
       const intervalMin = Math.max(1, Number($("intervalMinInput").value) || 15);
       lastNotifiedBlock = Math.floor(getElapsedMs() / (intervalMin * 60000));
+      saveState();
     };
 
     $("permBtn").onclick = async () => {
@@ -534,7 +592,9 @@
     if ("Notification" in window && Notification.permission === "granted") {
       $("permBtn").textContent = "Alerts On";
     }
+
     renderHistory();
+    restoreAndAutoStart();
   </script>
 </body>
 </html>
