@@ -262,6 +262,15 @@
       if (!document.hidden) updateUI();
     });
 
+    // Pause and save exact elapsed time when the tab is closed
+    window.addEventListener("pagehide", () => {
+      if (isRunning) {
+        accumulatedMs += Date.now() - startTimestamp;
+        isRunning = false;
+        saveState();
+      }
+    });
+
     // Unlock Web Audio on first click anywhere (required by Chrome autoplay policy)
     document.addEventListener("click", () => {
       try {
